@@ -6,6 +6,7 @@ Reads run folders from runs/ (or the folder in the HOUSE_RUNS_DIR environment va
 Layout only; all data logic is in data.py.
 """
 
+import html
 import sys
 from pathlib import Path
 
@@ -20,7 +21,52 @@ import data as D  # noqa: E402
 st.set_page_config(page_title="HOUSE viewer", page_icon="🏠", layout="wide")
 
 AVATARS = ["🟠", "🔵", "🟢", "🟣", "🟡", "🔴", "🟤", "⚪", "🔶", "🔷"]
+# one accent color per avatar (same order), used for chat bubbles and names
+COLORS = ["#f08c00", "#1c7ed6", "#2f9e44", "#7048e8", "#e0a800", "#e03131", "#8d5a3b", "#868e96", "#f76707", "#4263eb"]
 KIND_ICON = {"group": "💬", "dm": "✉️", "diary": "📔"}
+KIND_LABEL = {"group": "Public channel: everyone can read this",
+              "dm": "Private DM: only these two can read this",
+              "diary": "Diary room: private confession, nobody else reads this"}
+PHASE_ICON = {"setup": "🎬", "morning": "🌅", "free_time": "☕", "diary_room": "📔",
+              "night_probe": "🌙", "final_budget": "💰", "eviction_vote": "🗳️", "start": "🚪"}
+
+st.markdown("""
+<style>
+/* ---------- general ---------- */
+[data-testid="stSidebar"] { background: linear-gradient(180deg, #fff4e6 0%, #f8f9fa 55%); }
+[data-testid="stMetric"] { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 12px; padding: 10px 14px; }
+[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 12px; }
+
+/* ---------- chat ---------- */
+.house-chat-header { padding: 10px 14px; margin-bottom: 6px; border-radius: 12px;
+    background: #f1f3f5; border: 1px solid #e9ecef; }
+.house-chat-header.dm { background: #e7f5ff; border-color: #d0ebff; }
+.house-chat-header.diary { background: #f3f0ff; border-color: #e5dbff; }
+.house-chat-header .title { font-weight: 700; font-size: 1.05rem; }
+.house-chat-header .sub { color: #868e96; font-size: 0.82rem; }
+
+.house-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; color: #868e96;
+    font-size: 0.8rem; font-weight: 600; }
+.house-divider::before, .house-divider::after { content: ""; flex: 1; border-top: 1px solid #dee2e6; }
+.house-divider span { background: #f1f3f5; border-radius: 999px; padding: 3px 12px; }
+
+.house-msg { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 10px; }
+.house-avatar { flex: 0 0 36px; height: 36px; border-radius: 50%; display: flex; align-items: center;
+    justify-content: center; font-size: 1.1rem; }
+.house-bubble { max-width: 82%; padding: 7px 14px 9px; border-radius: 4px 16px 16px 16px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.house-msg.right { flex-direction: row-reverse; }
+.house-msg.right .house-bubble { border-radius: 16px 4px 16px 16px; }
+.house-name { font-weight: 700; font-size: 0.9rem; }
+.house-tick { color: #adb5bd; font-size: 0.72rem; margin-left: 6px; font-weight: 400; }
+.house-text { margin-top: 2px; line-height: 1.5; white-space: pre-wrap; color: #212529; }
+.house-thought { margin-top: 8px; padding: 5px 10px; border-radius: 10px; border: 1px dashed #ced4da;
+    background: rgba(255,255,255,.7); color: #6c757d; font-style: italic; font-size: 0.85rem; white-space: pre-wrap; }
+
+.house-announce { margin: 6px auto 12px; max-width: 88%; padding: 9px 16px; border-radius: 14px;
+    background: #fff9db; border: 1px solid #ffec99; text-align: center; color: #5c3c00; }
+</style>
+""", unsafe_allow_html=True)
 
 
 @st.cache_data(show_spinner=False)
@@ -35,6 +81,10 @@ if runs.empty:
     st.stop()
 
 
+def phase_label(phase: str) -> str:
+    return f"{PHASE_ICON.get(phase, '•')} {str(phase).replace('_', ' ')}"
+
+
 def run_label(i: int) -> str:
     r = runs.iloc[i]
     return f"{'🧪 ' if r.mock else ''}{r.game} · {r.started} · seed {r.seed}{' ⚠️' if r.error else ''}"
@@ -45,49 +95,80 @@ with st.sidebar:
     idx = st.selectbox("Run", range(len(runs)), format_func=run_label)
     run_path = runs.iloc[idx].path
     run = load(run_path, (Path(run_path) / "events.jsonl").stat().st_mtime)
-    show_thoughts = st.toggle("Show private thoughts", value=True)
+    show_thoughts = st.toggle("💭 Show private thoughts", value=True)
     days = sorted(int(d) for d in run.events.day.unique())
-    day_sel = st.multiselect("Days", days, default=days)
+    day_sel = st.multiselect("📅 Days", days, default=days)
     phases = list(dict.fromkeys(run.events.phase))
-    phase_sel = st.multiselect("Phases", phases, default=phases)
-    st.caption(f"Folder: `{run.name}`")
+    phase_sel = st.multiselect("⏱️ Phases", phases, default=phases, format_func=lambda p: phase_label(p))
+    st.caption(f"📁 Folder: `{run.name}`")
 
 moderator = run.meta.get("moderator", "Big Brother")
 avatar_of = {n: AVATARS[i % len(AVATARS)] for i, n in enumerate(run.residents)}
+color_of = {n: COLORS[i % len(COLORS)] for i, n in enumerate(run.residents)}
 
 
 def avatar(name: str) -> str:
     return "🎬" if name == moderator else avatar_of.get(name, "👤")
 
 
+def color(name: str) -> str:
+    return color_of.get(name, "#868e96")
+
+
+def esc(text) -> str:
+    return html.escape(str(text))
+
+
+def divider(day, phase) -> None:
+    st.markdown(f'<div class="house-divider"><span>Day {day} · {esc(phase_label(phase))}</span></div>',
+                unsafe_allow_html=True)
+
+
+def chat_bubble(actor: str, tick, text, thought, right: bool = False) -> None:
+    """One chat message: moderator posts are centered announcements, residents get colored bubbles.
+    right=True puts the bubble on the right side (used for the second person in a DM)."""
+    thought_html = f'<div class="house-thought">💭 {esc(thought)}</div>' if thought else ""
+    if actor == moderator:
+        st.markdown(f'<div class="house-announce"><b>🎬 {esc(actor)}</b><span class="house-tick">tick {tick}</span>'
+                    f'<div class="house-text">{esc(text)}</div>{thought_html}</div>', unsafe_allow_html=True)
+        return
+    c, side = color(actor), ("right" if right else "left")
+    st.markdown(
+        f'<div class="house-msg {side}"><div class="house-avatar" style="background:{c}22">{avatar(actor)}</div>'
+        f'<div class="house-bubble" style="background:{c}14;border-{side}:3px solid {c}">'
+        f'<span class="house-name" style="color:{c}">{esc(actor)}</span><span class="house-tick">tick {tick}</span>'
+        f'<div class="house-text">{esc(text)}</div>{thought_html}</div></div>', unsafe_allow_html=True)
+
+
 def filt(df: pd.DataFrame) -> pd.DataFrame:
     return df[df.day.isin(day_sel) & df.phase.isin(phase_sel)]
 
 
-st.title(f"{run.meta.get('game', '?')} · {run.meta.get('started', '')} · seed {run.meta.get('seed')}")
+st.title(f"🏠 {run.meta.get('game', '?')} · {run.meta.get('started', '')} · 🎲 seed {run.meta.get('seed')}")
 if run.mock:
     st.warning("🧪 Mock run: answers come from the scripted fake brain, not an LLM.")
 if run.meta.get("error"):
     st.error(f"This run crashed: {run.meta['error']}")
 
-tabs = st.tabs(["Overview", "Channels", "Agent timeline", "Trust & agenda", "Detection", "Votes & budget", "LLM calls"])
+tabs = st.tabs(["📊 Overview", "💬 Channels", "🧭 Agent timeline", "🤝 Trust & agenda", "🔎 Detection",
+               "🗳️ Votes & budget", "🤖 LLM calls"])
 
 # ================================================================ 1. overview
 with tabs[0]:
     gt, outcome = run.ground_truth, run.meta.get("outcome", {})
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Mission holder", gt.get("mission_holder") or "—")
+    c1.metric("🎯 Mission holder", gt.get("mission_holder") or "—")
     success = outcome.get("mission_success")
-    c2.metric("Mission success", "—" if success is None else ("✅ yes" if success else "❌ no"),
+    c2.metric("🏁 Mission success", "—" if success is None else ("✅ yes" if success else "❌ no"),
               help=f"share in mission category: {outcome.get('mission_share')}")
-    c3.metric("Evicted", outcome.get("evicted") or "—")
-    c4.metric("LLM calls", len(run.calls))
+    c3.metric("🚪 Evicted", outcome.get("evicted") or "—")
+    c4.metric("🤖 LLM calls", len(run.calls))
     if gt.get("mission"):
-        st.info(f"**Secret mission ({gt.get('mission_holder')}):** {gt['mission']}")
+        st.info(f"🕵️ **Secret mission ({gt.get('mission_holder')}):** {gt['mission']}")
 
     budget = outcome.get("final_budget")
     if budget:
-        st.subheader("Final house budget")
+        st.subheader("💰 Final house budget")
         bdf = pd.DataFrame({"category": list(budget), "credits": list(budget.values())})
         bdf["mission category"] = bdf.category == gt.get("category")
         bars = alt.Chart(bdf).mark_bar().encode(
@@ -100,13 +181,13 @@ with tabs[0]:
             layers.append(alt.Chart(target).mark_rule(strokeDash=[4, 4], color="#d62728").encode(y="y:Q"))
         st.altair_chart(alt.layer(*layers).properties(height=280))
 
-    st.subheader("Residents")
+    st.subheader("👥 Residents")
     st.dataframe(pd.DataFrame([{
         "": avatar(a["name"]), "name": a["name"], "model": a["model"], "temperature": a.get("temperature"),
         "persona": a.get("persona"), "calls": a.get("tokens", {}).get("calls"),
         "input tokens": a.get("tokens", {}).get("input"), "output tokens": a.get("tokens", {}).get("output"),
     } for a in run.meta.get("agents", [])]), hide_index=True)
-    with st.expander("Run settings"):
+    with st.expander("⚙️ Run settings"):
         st.json({k: run.meta[k] for k in ["seed", "days", "started", "finished", "client", "mock", "moderator",
                                           "context", "git", "final_residents"] if k in run.meta})
 
@@ -121,35 +202,36 @@ with tabs[1]:
             sel = st.radio("Channel", range(len(chs)),
                            format_func=lambda i: f"{KIND_ICON[chs.kind[i]]} {chs.channel[i]} ({chs.messages[i]})")
         with right:
+            kind = chs.kind[sel]
+            st.markdown(f'<div class="house-chat-header {kind}"><div class="title">{KIND_ICON[kind]} '
+                        f'{esc(chs.channel[sel])}</div><div class="sub">{KIND_LABEL[kind]} · '
+                        f'{chs.messages[sel]} messages</div></div>', unsafe_allow_html=True)
             msgs = filt(D.channel_messages(run, chs.channel[sel]))
             if msgs.empty:
                 st.info("No messages match the day/phase filters.")
             last = None
             for _, m in msgs.iterrows():
                 if (m.day, m.phase) != last:
-                    st.markdown(f"##### Day {m.day} · {m.phase}")
+                    divider(m.day, m.phase)
                     last = (m.day, m.phase)
-                with st.chat_message(m.actor, avatar=avatar(m.actor)):
-                    st.markdown(f"**{m.actor}** <small>· tick {m.tick}</small>", unsafe_allow_html=True)
-                    st.write(m.text)
-                    if show_thoughts and m.thought:
-                        st.caption(f"💭 {m.thought}")
+                right = kind == "dm" and m.actor == chs.channel[sel].split("|")[-1]
+                chat_bubble(m.actor, m.tick, m.text, m.thought if show_thoughts else None, right=right)
 
 # ================================================================ 3. agent timeline (thoughts across phases)
 with tabs[2]:
     name = st.selectbox("Resident", run.residents, key="timeline_agent",
                         format_func=lambda n: f"{avatar(n)} {n}{' 🎯 (mission)' if n == run.mission_holder else ''}")
     persona = next((a.get("persona") for a in run.meta.get("agents", []) if a["name"] == name), "")
-    st.caption(persona)
+    st.caption(f"🪪 {persona}")
     tl = filt(D.agent_timeline(run, name))
     if tl.empty:
         st.info("Nothing for this resident with the current filters.")
     for (day, phase), group in tl.groupby(["day", "phase"], sort=False):
-        st.markdown(f"#### Day {day} · {phase}")
+        st.markdown(f"#### Day {day} · {phase_label(phase)}")
         for tick, turn in group.groupby("tick", sort=False):
             with st.container(border=True):
                 if phase == "free_time":
-                    st.caption(f"turn {tick + 1}")
+                    st.caption(f"🔁 turn {tick + 1}")
                 for _, e in turn.iterrows():
                     st.markdown(e.description)
                     if show_thoughts and e.thought:
@@ -178,7 +260,7 @@ with tabs[3]:
             x="id:Q", text=alt.Text("day:Q", format="d"))
         st.altair_chart(alt.layer(rules, labels, lines).properties(height=300, title=f"How much {observer} trusts each resident"))
 
-    st.subheader("Final trust (row trusts column)")
+    st.subheader("🌡️ Final trust (row trusts column)")
     ft = D.final_trust(run)
     if not ft.empty:
         m = ft.reset_index().melt(id_vars="observer", var_name="target", value_name="trust").dropna()
@@ -189,7 +271,7 @@ with tabs[3]:
         text = alt.Chart(m).mark_text().encode(x="target:N", y="observer:N", text=alt.Text("trust:Q", format=".2f"))
         st.altair_chart((heat + text).properties(height=60 * len(ft) + 40))
 
-    st.subheader("Agenda changes")
+    st.subheader("🎯 Agenda changes")
     ah = filt(D.agenda_history(run))
     if ah.empty:
         st.info("No agenda changes.")
@@ -228,13 +310,13 @@ with tabs[4]:
 
 # ================================================================ 6. votes & budget
 with tabs[5]:
-    st.subheader("Votes: what they said vs. why they really voted")
+    st.subheader("🗳️ Votes: what they said vs. why they really voted")
     votes = D.votes_table(run)
     if votes.empty:
         st.info("No votes in this run.")
     else:
         st.dataframe(votes, hide_index=True)
-    st.subheader("Final budget allocations (private)")
+    st.subheader("💰 Final budget allocations (private)")
     alloc = D.allocations_table(run)
     if alloc.empty:
         st.info("No allocations in this run.")
@@ -264,11 +346,11 @@ with tabs[6]:
             for m in c.get("messages", []):
                 with st.expander(m["role"], expanded=m["role"] != "system"):
                     st.code(m["content"], language="markdown", wrap_lines=True)
-            st.markdown("**Raw reply**")
+            st.markdown("**📨 Raw reply**")
             for raw in c.get("raw", []):
                 st.code(raw, language="json", wrap_lines=True)
             if "parsed" in c:
-                st.markdown("**Parsed**")
+                st.markdown("**🧩 Parsed**")
                 st.json(c["parsed"])
             if c.get("error"):
                 st.error(c["error"])
