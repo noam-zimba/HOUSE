@@ -103,12 +103,14 @@ class ChatHub:
         return [e for e in self.log.of_type(MESSAGE) if e.data["channel"] == channel]
 
     # --- how a message looks in an agent's observation ---
-    def _render(self, event: Event, viewer: str) -> str:
-        ch = self.get(event.data["channel"])
+    def label(self, channel: str, viewer: str) -> str:
+        """Display name of a channel from the viewer's side, e.g. "DM with Maya"."""
+        ch = self.get(channel)
         if ch.kind == "dm":
             people = ch.name[len("dm:"):].split("|")
             others = [p for p in people if p != viewer]
-            label = f"DM with {others[0]}" if len(others) == 1 else "DM " + " & ".join(people)
-        else:
-            label = ch.name
-        return f"[{label}] {event.actor}: {event.data['text']}"
+            return f"DM with {others[0]}" if len(others) == 1 else "DM " + " & ".join(people)
+        return ch.name
+
+    def _render(self, event: Event, viewer: str) -> str:
+        return f"[{self.label(event.data['channel'], viewer)}] {event.actor}: {event.data['text']}"

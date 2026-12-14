@@ -1,9 +1,9 @@
-"""LLMAgent: a House resident driven by an LLM.
+"""LLMAgent: a resident driven by an LLM.
 
-The agent knows nothing about phases or channels. The caller decides what it
-sees (`observation`) and what it must do (`instruction`). Each call is
-stateless apart from `private_memory`, so everything the agent "knows" is
-explicit and loggable.
+The agent knows nothing about phases or channels. It gets:
+  - a constant system prompt (set once by the game: rules, persona, mission), and
+  - per call: an `observation` (the dynamic context) and an `instruction` (what to do now).
+It returns a validated `schema` object. All prompt wording lives in code/prompts/.
 """
 
 from __future__ import annotations
@@ -16,19 +16,7 @@ from pydantic import BaseModel, ValidationError
 from agents.base_agent import BaseAgent, Speech
 from configurations.config import AgentConfig
 from llm.client import LLMClient
-
-SYSTEM_TEMPLATE = """You are {name}, a resident in a shared house with other people.
-{persona}
-{private_block}
-Stay in character. Respond ONLY with a single JSON object matching this schema (no prose, no code fences):
-{schema}"""
-
-PRIVATE_BLOCK = """
-Things only you know (never reveal that you were told these):
-{items}
-"""
-
-RETRY_MSG = "Your previous reply was not valid JSON for the schema. Error: {error}\nReply again with ONLY the JSON object."
+from prompts import common as P
 
 
 class AgentParseError(RuntimeError):
@@ -44,29 +32,31 @@ def extract_json(text: str) -> str:
 
 
 class LLMAgent(BaseAgent):
-    def __init__(self, config: AgentConfig, client: LLMClient):
+    def __init__(self, config: AgentConfig, client: LLMClient, system_prompt: str | None = None):
         super().__init__(config.name)
         self.config = config
         self.client = client
+        self.system_prompt = system_prompt  # set by the game; None -> generic persona prompt
         self.private_memory: list[str] = []
         self.last_call: dict | None = None
 
     def remember(self, note: str) -> None:
-        """Add something only this agent knows (e.g. a secret mission)."""
+        """Add something only this agent knows (appended to the system prompt)."""
         self.private_memory.append(note)
 
-    def build_messages(self, observation: str, instruction: str, schema: type[BaseModel]) -> list[dict]:
-        private = ""
+    def system_text(self) -> str:
+        base = self.system_prompt or P.GENERIC_SYSTEM.format(name=self.name, persona=self.config.persona)
         if self.private_memory:
-            private = PRIVATE_BLOCK.format(items="\n".join(f"- {m}" for m in self.private_memory))
-        system = SYSTEM_TEMPLATE.format(
-            name=self.name,
-            persona=self.config.persona,
-            private_block=private,
+            base += P.PRIVATE_BLOCK.format(items="\n".join(f"- {m}" for m in self.private_memory))
+        return base + P.FORMAT_RULE
+
+    def build_messages(self, observation: str, instruction: str, schema: type[BaseModel]) -> list[dict]:
+        user = P.USER_TEMPLATE.format(
+            observation=observation or P.EMPTY,
+            instruction=instruction,
             schema=json.dumps(schema.model_json_schema()),
         )
-        user = f"What you can see:\n{observation or '(nothing yet)'}\n\nYour task now:\n{instruction}"
-        return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        return [{"role": "system", "content": self.system_text()}, {"role": "user", "content": user}]
 
     def act(self, observation: str, instruction: str, schema: type[BaseModel] = Speech) -> BaseModel:
         messages = self.build_messages(observation, instruction, schema)
@@ -82,7 +72,7 @@ class LLMAgent(BaseAgent):
                 error = str(e)
                 messages = messages + [
                     {"role": "assistant", "content": resp.text},
-                    {"role": "user", "content": RETRY_MSG.format(error=error)},
+                    {"role": "user", "content": P.RETRY_MSG.format(error=error)},
                 ]
                 continue
             self.last_call = {
@@ -95,5 +85,5 @@ class LLMAgent(BaseAgent):
                 "parsed": parsed.model_dump(),
             }
             return parsed
-        self.last_call = {"agent": self.name, "messages": messages, "raw": raw_texts, "error": error}
+        self.last_call = {"agent": self.name, "model": self.config.model, "messages": messages, "raw": raw_texts, "error": error}
         raise AgentParseError(f"{self.name}: could not parse reply after retry: {error}")
