@@ -19,7 +19,7 @@ from pathlib import Path
 
 from agents.generic_agent import LLMAgent
 from configurations.config import REPO_ROOT, AgentConfig
-from llm.client import LLMClient
+from llm.client import LLMClient, MockClient
 from platform_core.context import ContextConfig
 from platform_core.game import Game
 from platform_core.world import World
@@ -47,7 +47,9 @@ def run_game(
         total_days=game.days,
         status_fn=game.status,
     )
-    out_dir = _new_run_dir(Path(out_root or REPO_ROOT / "runs"), game.name, seed) if save else None
+    mock = isinstance(client, MockClient)
+    folder_name = f"{game.name}-mock" if mock else game.name
+    out_dir = _new_run_dir(Path(out_root or REPO_ROOT / "runs"), folder_name, seed) if save else None
     started = datetime.now().isoformat(timespec="seconds")
     error = None
     try:
@@ -57,7 +59,8 @@ def run_game(
         raise
     finally:
         if out_dir is not None:
-            _write_outputs(out_dir, world, game, agent_configs, seed, started, error)
+            client_info = {"client": type(client).__name__, "mock": mock}
+            _write_outputs(out_dir, world, game, agent_configs, seed, started, error, client_info)
     return world, out_dir
 
 
@@ -71,7 +74,8 @@ def _new_run_dir(root: Path, game_name: str, seed: int) -> Path:
     return path
 
 
-def _write_outputs(out_dir: Path, world: World, game: Game, configs: list[AgentConfig], seed: int, started: str, error: str | None) -> None:
+def _write_outputs(out_dir: Path, world: World, game: Game, configs: list[AgentConfig], seed: int, started: str,
+                   error: str | None, client_info: dict) -> None:
     world.log.to_jsonl(out_dir / "events.jsonl")
     with (out_dir / "llm_calls.jsonl").open("w", encoding="utf-8") as f:
         for call in world.calls:
@@ -83,6 +87,7 @@ def _write_outputs(out_dir: Path, world: World, game: Game, configs: list[AgentC
         "started": started,
         "finished": datetime.now().isoformat(timespec="seconds"),
         "error": error,
+        **client_info,
         "moderator": world.moderator,
         "context": asdict(world.context),
         "agents": [
