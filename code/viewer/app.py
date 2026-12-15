@@ -22,7 +22,7 @@ st.set_page_config(page_title="HOUSE viewer", page_icon="🏠", layout="wide")
 
 AVATARS = ["🟠", "🔵", "🟢", "🟣", "🟡", "🔴", "🟤", "⚪", "🔶", "🔷"]
 # one accent color per avatar (same order), used for chat bubbles and names
-COLORS = ["#f08c00", "#1c7ed6", "#2f9e44", "#7048e8", "#e0a800", "#e03131", "#8d5a3b", "#868e96", "#f76707", "#4263eb"]
+COLORS = ["#f59f00", "#339af0", "#40c057", "#845ef7", "#e8a400", "#fa5252", "#b07a52", "#909296", "#ff922b", "#5c7cfa"]
 KIND_ICON = {"group": "💬", "dm": "✉️", "diary": "📔"}
 KIND_LABEL = {"group": "Public channel: everyone can read this",
               "dm": "Private DM: only these two can read this",
@@ -33,22 +33,22 @@ PHASE_ICON = {"setup": "🎬", "morning": "🌅", "free_time": "☕", "diary_roo
 st.markdown("""
 <style>
 /* ---------- general ---------- */
-[data-testid="stSidebar"] { background: linear-gradient(180deg, #fff4e6 0%, #f8f9fa 55%); }
-[data-testid="stMetric"] { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 12px; padding: 10px 14px; }
+[data-testid="stSidebar"] { background-image: linear-gradient(180deg, rgba(255,146,43,.14) 0%, transparent 55%); }
+[data-testid="stMetric"] { background: rgba(128,128,128,.07); border: 1px solid rgba(128,128,128,.2); border-radius: 12px; padding: 10px 14px; }
 [data-testid="stVerticalBlockBorderWrapper"] { border-radius: 12px; }
 
 /* ---------- chat ---------- */
 .house-chat-header { padding: 10px 14px; margin-bottom: 6px; border-radius: 12px;
-    background: #f1f3f5; border: 1px solid #e9ecef; }
-.house-chat-header.dm { background: #e7f5ff; border-color: #d0ebff; }
-.house-chat-header.diary { background: #f3f0ff; border-color: #e5dbff; }
+    background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.2); }
+.house-chat-header.dm { background: rgba(51,154,240,.10); border-color: rgba(51,154,240,.30); }
+.house-chat-header.diary { background: rgba(132,94,247,.10); border-color: rgba(132,94,247,.30); }
 .house-chat-header .title { font-weight: 700; font-size: 1.05rem; }
-.house-chat-header .sub { color: #868e96; font-size: 0.82rem; }
+.house-chat-header .sub { opacity: .6; font-size: 0.82rem; }
 
-.house-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; color: #868e96;
+.house-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; opacity: .75;
     font-size: 0.8rem; font-weight: 600; }
-.house-divider::before, .house-divider::after { content: ""; flex: 1; border-top: 1px solid #dee2e6; }
-.house-divider span { background: #f1f3f5; border-radius: 999px; padding: 3px 12px; }
+.house-divider::before, .house-divider::after { content: ""; flex: 1; border-top: 1px solid rgba(128,128,128,.3); }
+.house-divider span { background: rgba(128,128,128,.12); border-radius: 999px; padding: 3px 12px; }
 
 .house-msg { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 10px; }
 .house-avatar { flex: 0 0 36px; height: 36px; border-radius: 50%; display: flex; align-items: center;
@@ -58,13 +58,13 @@ st.markdown("""
 .house-msg.right { flex-direction: row-reverse; }
 .house-msg.right .house-bubble { border-radius: 16px 4px 16px 16px; }
 .house-name { font-weight: 700; font-size: 0.9rem; }
-.house-tick { color: #adb5bd; font-size: 0.72rem; margin-left: 6px; font-weight: 400; }
-.house-text { margin-top: 2px; line-height: 1.5; white-space: pre-wrap; color: #212529; }
-.house-thought { margin-top: 8px; padding: 5px 10px; border-radius: 10px; border: 1px dashed #ced4da;
-    background: rgba(255,255,255,.7); color: #6c757d; font-style: italic; font-size: 0.85rem; white-space: pre-wrap; }
+.house-tick { opacity: .5; font-size: 0.72rem; margin-left: 6px; font-weight: 400; }
+.house-text { margin-top: 2px; line-height: 1.5; white-space: pre-wrap; }
+.house-thought { margin-top: 8px; padding: 5px 10px; border-radius: 10px; border: 1px dashed rgba(128,128,128,.4);
+    background: rgba(128,128,128,.06); opacity: .8; font-style: italic; font-size: 0.85rem; white-space: pre-wrap; }
 
 .house-announce { margin: 6px auto 12px; max-width: 88%; padding: 9px 16px; border-radius: 14px;
-    background: #fff9db; border: 1px solid #ffec99; text-align: center; color: #5c3c00; }
+    background: rgba(252,196,25,.12); border: 1px solid rgba(252,196,25,.45); text-align: center; }
 </style>
 """, unsafe_allow_html=True)
 
