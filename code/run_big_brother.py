@@ -10,7 +10,7 @@ import argparse
 
 from configurations import models
 from configurations.config import AgentConfig
-from games.house import HouseConfig, house_game
+from games.big_brother import HouseConfig, big_brother_game
 from llm.client import LiteLLMClient, MockClient
 from llm.mock_brains import ScriptedBrain
 from platform_core.context import ContextConfig
@@ -41,7 +41,7 @@ def main() -> None:
     client = MockClient(ScriptedBrain(args.seed)) if args.mock else LiteLLMClient()
     cfg = HouseConfig(days=args.days, free_time_ticks=args.ticks, mission_holder=args.mission_holder)
 
-    world, out_dir = run_game(house_game(cfg), agents, client, seed=args.seed, context=ContextConfig())
+    world, out_dir = run_game(big_brother_game(cfg), agents, client, seed=args.seed, context=ContextConfig())
 
     print(f"Saved to: {out_dir}")
     print(f"Mission holder: {world.state['mission']['holder']}")
